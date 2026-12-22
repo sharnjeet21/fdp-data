@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Session 4: Working with Data — Interactive 3D Presentation</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23152e2d'/%3E%3Cpath d='M9 13l7-4 7 4-7 4-7-4zm0 5l7 4 7-4' stroke='%23f7f8f4' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    :root {
+      --bg: #f7f8f4;
+      --surface: #ffffff;
+      --ink: #152e2d;
+      --muted: #4b6360;
+      --line: #d6ddd5;
+      --accent: #1d5752;
+      --accent-soft: #e6f0ed;
+      --amber: #b86a1f;
+      --rose: #b42318;
+      --serif: Georgia, 'Times New Roman', serif;
+      --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      --mono: 'SF Mono', Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ink); font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 20;
+      padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg); border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 0.14em; font-weight: 700; color: var(--muted); }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 50%; background: var(--ink);
+      display: grid; place-items: center; color: var(--bg); font-size: 14px; font-weight: 700;
+    }
+    .brand strong { color: var(--ink); }
+    .hud-right { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+    .timer-pill {
+      font-family: var(--mono); font-size: 12px; padding: 4px 10px;
+      border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      cursor: pointer;
+    }
+    .timer-pill.behind { border-color: #d97706; color: #b45309; background: #fffbeb; }
+    .timer-pill.over { border-color: var(--rose); color: var(--rose); background: #fef2f2; }
+
+    .text-btn {
+      background: transparent; border: none; color: var(--ink); font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer;
+    }
+    .text-btn:hover { background: var(--accent-soft); color: var(--accent); }
+    .outline-btn {
+      background: var(--surface); border: 1px solid var(--ink); color: var(--ink);
+      font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: 0.15s;
+    }
+    .outline-btn:hover { background: var(--ink); color: var(--bg); }
+
+    /* Split-Screen Editorial Shell */
+    .workspace {
+      position: fixed; top: 56px; bottom: 54px; left: 0; right: 0;
+      display: grid; grid-template-columns: minmax(360px, 39%) 1fr;
+    }
+
+    /* Left Reading Column */
+    .left-pane {
+      border-right: 1px solid var(--line);
+      padding: 28px 34px 28px 32px;
+      overflow-y: auto;
+      background: var(--bg);
+    }
+    .eyebrow {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 10px;
+    }
+    .eyebrow span { font-weight: 500; color: var(--muted); letter-spacing: 0.04em; text-transform: none; margin-left: 8px; }
+    h1.doc-title {
+      font-family: var(--serif); font-size: clamp(28px, 3vw, 40px); font-weight: 400;
+      line-height: 1.12; letter-spacing: -0.02em; color: var(--ink); margin-bottom: 10px;
+    }
+    .doc-sub { font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+    .doc-lead { font-size: 15.5px; line-height: 1.52; color: var(--ink); margin-bottom: 20px; }
+    .doc-lead b { color: var(--accent); }
+
+    /* Numbered items (matching reference style!) */
+    .num-list { display: grid; gap: 18px; margin: 14px 0 18px; }
+    .num-item { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+    .num-idx { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 3px; }
+    .num-item h3 { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+    .num-item p { font-size: 13.8px; line-height: 1.52; color: var(--muted); }
+    .show-3d-link {
+      display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
+      font-size: 12.5px; font-weight: 700; color: var(--ink); background: none; border: none;
+      cursor: pointer; padding: 0; border-bottom: 1px solid transparent;
+    }
+    .show-3d-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .analogy-note {
+      margin: 12px 0 16px; padding: 10px 13px; border-left: 3px solid var(--amber);
+      background: #f3efe6; font-size: 13px; line-height: 1.48; color: var(--ink); border-radius: 0 8px 8px 0;
+    }
+
+    ul.clean { list-style: none; display: grid; gap: 8px; margin: 10px 0 16px; }
+    ul.clean li { position: relative; padding-left: 16px; font-size: 13.8px; line-height: 1.5; color: #243e3d; }
+    ul.clean li::before { content: '•'; position: absolute; left: 0; color: var(--accent); font-weight: 900; }
+
+    code {
+      font-family: var(--mono); font-size: 0.87em;
+      background: var(--accent-soft); color: var(--ink); padding: 1px 5px; border-radius: 4px;
+    }
+    pre.code {
+      position: relative; background: #ffffff; border: 1px solid var(--line);
+      border-radius: 10px; padding: 12px 14px; overflow-x: auto;
+      font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--ink); margin: 10px 0;
+    }
+    .copy-btn {
+      position: absolute; top: 8px; right: 8px; font-size: 11px; padding: 2px 8px;
+      background: var(--bg); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--ink); border-color: var(--ink); }
+
+    table.data-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12.2px; }
+    table.data-table th {
+      text-align: left; padding: 8px 8px; border-bottom: 2px solid var(--ink);
+      color: var(--ink); font-weight: 700; font-size: 11.5px;
+    }
+    table.data-table td {
+      padding: 7px 8px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top;
+    }
+    table.data-table tr td:first-child { color: var(--ink); font-weight: 600; }
+
+    .callout {
+      margin-top: 14px; padding: 11px 14px; border-radius: 8px;
+      background: var(--accent-soft); border-left: 3px solid var(--accent);
+      font-size: 13px; line-height: 1.48; color: var(--ink);
+    }
+    .detail-block {
+      margin-top: 14px; padding: 12px 14px; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--line);
+      font-size: 13.3px; line-height: 1.56; color: #243e3d;
+    }
+    .detail-block h4 {
+      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--accent); margin-bottom: 5px; font-weight: 800;
+    }
+    .detail-block.pitfall { background: #fff8f1; border-color: #f3d2b0; border-left: 3px solid var(--amber); }
+    .detail-block.pitfall h4 { color: var(--amber); }
+    .detail-block.tryit { background: #f2f7f5; border-color: #c5dad4; border-left: 3px solid var(--ink); }
+    .detail-block.tryit h4 { color: var(--ink); }
+    pre.output {
+      background: #102423; color: #d8f3ec; border-radius: 10px;
+      padding: 11px 14px; overflow-x: auto; font-family: var(--mono);
+      font-size: 11.8px; line-height: 1.5; margin: 6px 0 12px;
+      border: 1px solid #1d5752;
+    }
+    pre.output code, pre.code code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+    .out-label {
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em;
+      color: var(--accent); margin-top: 8px; text-transform: uppercase;
+    }
+
+    /* Interactive widgets inside left pane */
+    .widget-box {
+      margin: 14px 0; padding: 14px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--line);
+    }
+    .widget-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); font-weight: 800; margin-bottom: 10px; }
+    .bit-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+    .bit-btn {
+      padding: 8px 2px; border-radius: 7px; cursor: pointer;
+      background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+      text-align: center; font-family: var(--mono); transition: 0.15s;
+    }
+    .bit-btn.on { background: #fef3c7; border-color: #d97706; color: #92400e; }
+    .bit-btn .bv { font-size: 16px; font-weight: 800; display: block; }
+    .bit-btn .bw { font-size: 9px; opacity: 0.8; }
+    .bit-readout { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; font-family: var(--mono); }
+    .read-pill { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+    .read-pill span { display: block; font-size: 9.5px; color: var(--muted); }
+    .read-pill b { font-size: 13px; color: var(--ink); }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .chip-btn {
+      font-size: 11.5px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--ink); cursor: pointer; font-weight: 600;
+    }
+    .chip-btn:hover { border-color: var(--ink); background: var(--accent-soft); }
+    .ieee-bars { display: flex; gap: 4px; font-family: var(--mono); font-size: 11px; flex-wrap: wrap; margin-top: 8px; }
+    .ieee-seg { padding: 5px 7px; border-radius: 6px; border: 1px solid var(--line); }
+    .ieee-seg.sign { background: #fee2e2; color: #991b1b; }
+    .ieee-seg.exp { background: #fef3c7; color: #92400e; }
+    .ieee-seg.man { background: var(--accent-soft); color: var(--ink); word-break: break-all; }
+
+    .alias-visual { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    .alias-box { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); font-family: var(--mono); font-size: 11.5px; }
+
+    .quiz-item { margin-bottom: 10px; padding: 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+    .quiz-q { font-size: 13px; font-weight: 700; margin-bottom: 7px; }
+    .quiz-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .quiz-opt {
+      text-align: left; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--ink); cursor: pointer; font-size: 12px;
+    }
+    .quiz-opt.correct { background: #d1fae5; border-color: #059669; color: #065f46; }
+    .quiz-opt.wrong { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+    .quiz-exp { font-size: 11.5px; color: #047857; margin-top: 5px; font-weight: 600; }
+
+    .hash-input-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .hash-input-row input {
+      flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 12px;
+    }
+    .bucket-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .bucket {
+      padding: 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line);
+      font-family: var(--mono); font-size: 10.5px; min-height: 46px;
+    }
+    .bucket.filled { border-color: #059669; background: #ecfdf5; }
+    .bucket.hit { border-color: #d97706; background: #fffbeb; }
+    .bucket .bidx { color: var(--muted); font-size: 9.5px; font-weight: 700; }
+
+    /* Right 3D Stage Column (matching reference!) */
+    .right-pane {
+      padding: 20px 28px 16px 28px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden; background: var(--bg);
+    }
+    .stage-header {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .stage-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .stage-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-top: 2px; }
+
+    .viewport-frame {
+      position: relative; flex: 1; min-height: 280px;
+      border-radius: 18px; overflow: hidden; border: 1px solid rgba(21,46,45,0.1);
+      background:
+        radial-gradient(circle at 28% 22%, rgba(255,255,255,0.85), transparent 52%),
+        linear-gradient(180deg, #dbe9f8 0%, #f1f6fc 66%, #e7efe5 100%);
+      box-shadow: 0 22px 54px rgba(21, 46, 45, 0.11), inset 0 1px 0 rgba(255,255,255,0.8);
+    }
+    #bg3d {
+      width: 100%; height: 100%; display: block; cursor: grab;
+    }
+    #bg3d:active { cursor: grabbing; }
+
+    /* Segmented mode pill floating top-center inside 3D frame */
+    .seg-controls {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
+      display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.9);
+      box-shadow: 0 10px 28px rgba(21, 46, 45, 0.1);
+    }
+    .seg-btn {
+      border: none; background: transparent; color: var(--muted); white-space: nowrap;
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--ink); color: var(--bg); }
+
+    /* Floating caption bottom-left inside 3D frame */
+    .viewport-caption {
+      position: absolute; left: 14px; bottom: 14px; z-index: 5;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 8px; font-size: 12.5px; color: var(--ink); font-weight: 500;
+      background: rgba(255, 255, 255, 0.94); border: 1px solid var(--line);
+      box-shadow: 0 4px 14px rgba(21, 46, 45, 0.08);
+    }
+    .cap-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+    /* Right floating controls inside 3D frame */
+    .vp-tools {
+      position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 5;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .vp-tool-btn {
+      width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line);
+      background: rgba(255,255,255,0.94); color: var(--ink); font-size: 15px; font-weight: 700;
+      cursor: pointer; display: grid; place-items: center; box-shadow: 0 4px 10px rgba(21,46,45,0.08);
+    }
+    .vp-tool-btn:hover { background: var(--ink); color: var(--bg); }
+
+    /* 3 Metrics strip under 3D frame (matching reference!) */
+    .metrics-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+      padding: 14px 2px 10px; border-bottom: 1px solid var(--line);
+    }
+    .metric span { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+    .metric b { font-size: 20px; font-weight: 500; color: var(--ink); font-family: var(--sans); }
+
+    .stage-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 10px; font-size: 12.5px; color: var(--muted);
+    }
+
+    /* Bottom Navigation Bar (matching reference!) */
+    .bottombar {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 54px; z-index: 20;
+      padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg); border-top: 1px solid var(--line);
+    }
+    .nav-left { display: flex; align-items: center; gap: 14px; font-family: var(--mono); font-size: 13px; }
+    .arrow-btn {
+      background: none; border: none; color: var(--ink); font-size: 18px; cursor: pointer; padding: 4px 6px;
+    }
+    .arrow-btn:disabled { opacity: 0.3; cursor: default; }
+    .dash-progress { display: flex; gap: 4px; align-items: center; }
+    .dash {
+      width: 9px; height: 3px; border-radius: 2px; background: var(--line); cursor: pointer; transition: 0.2s;
+    }
+    .dash.done { background: #7aa39d; }
+    .dash.active { width: 16px; background: var(--ink); }
+    .nav-right { display: flex; align-items: center; gap: 16px; font-size: 12.5px; color: var(--muted); }
+
+    /* Drawer / Modals */
+    .notes-drawer {
+      position: fixed; left: 28px; bottom: 68px; width: min(440px, 88vw); z-index: 35;
+      background: var(--surface); border: 1px solid var(--ink); border-radius: 10px;
+      padding: 16px 18px; box-shadow: 0 18px 40px rgba(21,46,45,0.18); display: none;
+    }
+    .notes-drawer.open { display: block; }
+    .notes-drawer h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 6px; }
+    .notes-drawer p { font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+
+    .overview {
+      position: fixed; inset: 0; z-index: 50; background: #f7f8f4;
+      padding: 32px; overflow-y: auto; display: none;
+    }
+    .overview.open { display: block; }
+    .overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 18px; }
+    .ov-card {
+      padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); cursor: pointer;
+    }
+    .ov-card:hover, .ov-card.current { border-color: var(--ink); }
+    .ov-card .num { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 700; }
+    .ov-card .ttl { font-size: 13.5px; font-weight: 700; margin-top: 4px; color: var(--ink); }
+    .ov-card .tm { font-size: 11px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+
+    /* Memory Lab compatibility styles */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .subcard { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .badge { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; font-family: var(--mono); }
+    .badge.cyan { color: #1d4ed8; background: #dbeafe; }
+    .badge.violet { color: #6d28d9; background: #ede9fe; }
+    .icon-btn {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+      border-radius: 7px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--ink); }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; overflow-y: auto; }
+      .left-pane { border-right: none; border-bottom: 1px solid var(--line); max-height: 46vh; }
+      .viewport-frame { min-height: 300px; }
+      .dash-progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">≡</div>
+      <span><strong>SESSION 4</strong> / WORKING WITH DATA</span>
+    </div>
+    <div class="hud-right">
+      <span id="actLabel">00:00–00:03</span>
+      <button class="timer-pill" id="timerBtn" title="Click to start/pause 90-min timer">00:00 / 90:00</button>
+      <button class="text-btn" id="notesToggle">Notes</button>
+      <button class="text-btn" id="overviewToggle">All 30</button>
+      <button class="text-btn" id="fullscreenBtn" title="Fullscreen (F)">⛶</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT EDITORIAL PANEL -->
+    <section class="left-pane" id="leftPane"></section>
+
+    <!-- RIGHT FRAMED 3D STAGE -->
+    <section class="right-pane">
+      <div class="stage-header">
+        <div>
+          <div class="stage-eyebrow" id="stageEyebrow">INTERACTIVE 3D MODEL</div>
+          <div class="stage-title" id="stageTitle">Working with Data</div>
+        </div>
+        <button class="outline-btn" id="openSimTop">Open Memory Lab (M) ↗</button>
+      </div>
+
+      <div class="viewport-frame" id="viewportFrame">
+        <div class="seg-controls" id="segControls"></div>
+        <canvas id="bg3d"></canvas>
+        <div class="vp-tools">
+          <button class="vp-tool-btn" id="zoomInBtn" title="Zoom in">+</button>
+          <button class="vp-tool-btn" id="zoomOutBtn" title="Zoom out">−</button>
+          <button class="vp-tool-btn" id="resetViewBtn" title="Reset camera">↺</button>
+          <button class="vp-tool-btn" id="btnOverview" title="All slides (O)">⊞</button>
+          <button class="vp-tool-btn" id="btnSim" title="Memory Lab (M)">▸</button>
+        </div>
+        <div class="viewport-caption">
+          <span class="cap-dot"></span>
+          <span id="sceneCaption">Drag to rotate · Click 3D light switches on Bit slides</span>
+        </div>
+      </div>
+
+      <div class="metrics-strip" id="metricsStrip"></div>
+      <div class="stage-footer">
+        <div style="display:flex;align-items:center;gap:12px">
+          <button class="text-btn" id="playAnimBtn" style="padding:4px 8px;border:1px solid var(--line);background:var(--surface)">▷ Play animation</button>
+          <span id="stageHint">Drag to rotate; scroll to zoom; use ← → keys.</span>
+        </div>
+        <button class="text-btn" id="exploreNext">Next slide →</button>
+      </div>
+    </section>
+  </main>
+
+  <aside class="notes-drawer" id="notesDrawer">
+    <h4>Instructor Notes · <span id="notesTime"></span></h4>
+    <p id="notesText"></p>
+  </aside>
+
+  <section class="overview" id="overview">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="font-family:var(--serif);font-weight:400;font-size:28px">All 30 Slides · ESC105 Unit-2 + Objects &amp; Memory</h2>
+      <button class="outline-btn" id="closeOverview">Close (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </section>
+
+  <footer class="bottombar">
+    <div class="nav-left">
+      <button class="arrow-btn" id="prevBtn">←</button>
+      <span><strong id="curNum">01</strong> / <span id="totNum">30</span></span>
+      <button class="arrow-btn" id="nextBtn">→</button>
+    </div>
+    <div class="dash-progress" id="dashProgress"></div>
+    <div class="nav-right">
+      <span>← → to change slides · <strong>M</strong> Memory Lab</span>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { SLIDES } from './slides.js';
+    import { Scene3D } from './scenes3d.js';
+    import { initMemorySimulator } from './memory_sim.js';
+
+    const leftPane = document.getElementById('leftPane');
+    const stageEyebrow = document.getElementById('stageEyebrow');
+    const stageTitle = document.getElementById('stageTitle');
+    const sceneCaption = document.getElementById('sceneCaption');
+    const segControls = document.getElementById('segControls');
+    const metricsStrip = document.getElementById('metricsStrip');
+    const dashProgress = document.getElementById('dashProgress');
+    const notesDrawer = document.getElementById('notesDrawer');
+    const notesText = document.getElementById('notesText');
+    const notesTime = document.getElementById('notesTime');
+    const overview = document.getElementById('overview');
+    const overviewGrid = document.getElementById('overviewGrid');
+    const actLabel = document.getElementById('actLabel');
+    const curNum = document.getElementById('curNum');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const frame = document.getElementById('viewportFrame');
+    const canvas = document.getElementById('bg3d');
+
+    const bitState = [0, 1, 0, 0, 0, 0, 0, 1]; // 'A' = 65
+    const hashBuckets = Array.from({ length: 8 }, () => []);
+    let fruitsDemo = ['"Apple"', '"Mango"', '"Banana"'];
+    let aliasStep = 0;
+    let current = 0;
+
+    let scene3d = null;
+    try {
+      scene3d = new Scene3D(canvas, {
+        onBitToggle: (bi) => {
+          bitState[bi] = bitState[bi] ? 0 : 1;
+          if (scene3d) scene3d.setBits(bitState);
+          updateBitsUI();
+          updateMetrics(SLIDES[current]);
+        },
+        onModeCaption: (txt) => { if (sceneCaption) sceneCaption.textContent = txt; },
+      });
+      // Keep canvas sized cleanly to the framed viewport (not window!)
+      const fitViewport = () => {
+        const w = frame.clientWidth || 720;
+        const h = frame.clientHeight || 420;
+        scene3d.camera.aspect = w / h;
+        scene3d.camera.updateProjectionMatrix();
+        scene3d.renderer.setSize(w, h, false);
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+      };
+      new ResizeObserver(fitViewport).observe(frame);
+      fitViewport();
+    } catch (e) {
+      console.warn('WebGL fallback:', e);
+    }
+
+    const memSim = initMemorySimulator(
+      (mode) => { if (scene3d) scene3d.setMode(mode); },
+      (isOpen) => { if (scene3d) scene3d.setPaused(isOpen || overview.classList.contains('open')); }
+    );
+
+    const MODE_TABS = [
+      { label: 'Switches', mode: 'bits' },
+      { label: 'RAM Stick', mode: 'ram' },
+      { label: 'Boxes', mode: 'pointers' },
+      { label: 'Cart (List)', mode: 'list' },
+      { label: 'Capsule (Tuple)', mode: 'tuple' },
+      { label: 'Lockers (Dict)', mode: 'dict' },
+    ];
+
+    const ANALOGIES = {
+      data_forms: 'Book, Photo, Sound Wave & Die — all become binary 0s and 1s.',
+      switches: 'Single Electronic Light Switch — OFF (0 V) or ON (High V).',
+      bits: 'Light Switch Wall — flip switches UP (1) or DOWN (0).',
+      bytes: '1 Bit → 4-Bit Nibble → 8-Bit Byte → KiB / MiB / GiB scale.',
+      binary5: 'Place-Value Columns — ONLY 4 and 1 ON = 5 (00000101₂).',
+      ram: 'Green RAM Memory Stick — each chip holds bytes at hex addresses.',
+      types_shelf: '4 Literal Objects — int(65), float(3.14), str("A"), bool(True).',
+      decoder_box: 'Type Decoder Prism — splits 01000001 into 65 OR "A".',
+      object_card: 'Python Object X-Ray — Identity + Type + Value.',
+      variables: 'Moving Sticky Note x — glides between 10, "Hello", and 3.14.',
+      pointers: 'Two Sticky Notes (x, y) — x moves to 20, y stays on 10.',
+      list: 'Shopping Cart — real Apple, Mango, Banana (+ append Oranges!).',
+      tuple: 'Sealed Time Capsule + Padlock + GPS Pin — locked coordinates (10, 20).',
+      dict: 'Student Locker Bank — Golden Key opens name, age, or branch.',
+      mut_vs_imm: 'Open Mutable Tray [10,20,30] vs Locked Glass Block (10,20).',
+      student_hub: 'Student ID ("Aman") wired to age, marks & GPS pin.',
+      summary: 'Your 4 Core Metaphors — Switch, Cart, Lock, Locker.',
+    };
+
+    const escapeHtml = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const codeBlockHtml = (raw) =>
+      `<pre class="code"><button class="copy-btn" data-copy="${encodeURIComponent(raw)}">Copy</button><code>${escapeHtml(raw)}</code></pre>`;
+
+    function float32Bits(val) {
+      const buf = new ArrayBuffer(4);
+      const view = new DataView(buf);
+      view.setFloat32(0, val, false);
+      let b = '';
+      for (let i = 0; i < 4; i++) b += view.getUint8(i).toString(2).padStart(8, '0');
+      return { sign: b[0], exp: b.slice(1, 9), man: b.slice(9), exact: view.getFloat32(0, false) };
+    }
+
+    function simpleHash(str) {
+      let h = 5381;
+      for (let i = 0; i < str.length; i++) h = ((h << 5) + h) ^ str.charCodeAt(i);
+      return Math.abs(h);
+    }
+
+    function updateMetrics(s) {
+      if (s.mode3d === 'bits') {
+        const u = bitState.reduce((a, b, i) => a + (b << (7 - i)), 0);
+        const ch = u >= 32 && u <= 126 ? `'${String.fromCharCode(u)}'` : 'ctrl';
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Unsigned decimal</span><b>${u}</b></div>
+          <div class="metric"><span>Hexadecimal</span><b>0x${u.toString(16).toUpperCase().padStart(2, '0')}</b></div>
+          <div class="metric"><span>ASCII character</span><b>${ch}</b></div>`;
+      } else if (s.mode3d === 'list') {
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Access by index</span><b>O(1)</b></div>
+          <div class="metric"><span>Mutable?</span><b>Yes</b></div>
+          <div class="metric"><span>Memory layout</span><b>Pointer array</b></div>`;
+      } else if (s.mode3d === 'tuple') {
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Access by index</span><b>O(1)</b></div>
+          <div class="metric"><span>Mutable?</span><b>No (locked)</b></div>
+          <div class="metric"><span>Spare buffer</span><b>0 bytes</b></div>`;
+      } else if (s.mode3d === 'dict') {
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Key lookup</span><b>O(1) avg</b></div>
+          <div class="metric"><span>Key rule</span><b>Hashable</b></div>
+          <div class="metric"><span>Load factor</span><b>~66% resize</b></div>`;
+      } else if (s.mode3d === 'pointers' || s.mode3d === 'stack_heap') {
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Python int size</span><b>28 bytes</b></div>
+          <div class="metric"><span>Identity check</span><b>id(x) / is</b></div>
+          <div class="metric"><span>Cleanup</span><b>Refcount → 0</b></div>`;
+      } else {
+        metricsStrip.innerHTML = `
+          <div class="metric"><span>Session duration</span><b>90 min</b></div>
+          <div class="metric"><span>1 Byte</span><b>8 bits</b></div>
+          <div class="metric"><span>Core structures</span><b>List · Tuple · Dict</b></div>`;
+      }
+    }
+
+    function renderSegControls(activeMode) {
+      segControls.innerHTML = MODE_TABS.map(
+        (t) => `<button class="seg-btn ${t.mode === activeMode ? 'active' : ''}" data-mode="${t.mode}">${t.label}</button>`
+      ).join('');
+      segControls.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.onclick = () => {
+          if (scene3d) scene3d.setMode(btn.dataset.mode);
+          renderSegControls(btn.dataset.mode);
+        };
+      });
+    }
+
+    function renderDashes() {
+      dashProgress.innerHTML = SLIDES.map(
+        (_, i) => `<span class="dash ${i < current ? 'done' : ''} ${i === current ? 'active' : ''}" data-i="${i}" title="Slide ${i + 1}"></span>`
+      ).join('');
+      dashProgress.querySelectorAll('.dash').forEach((d) => {
+        d.onclick = () => renderSlide(Number(d.dataset.i));
+      });
+    }
+
+    function renderSlide(idx) {
+      current = Math.max(0, Math.min(SLIDES.length - 1, idx));
+      const s = SLIDES[current];
+
+      if (scene3d) {
+        scene3d.setMode(s.mode3d);
+        if (s.mode3d === 'bits') scene3d.setBits(bitState);
+      }
+
+      curNum.textContent = String(current + 1).padStart(2, '0');
+      const totEl = document.getElementById('totNum'); if (totEl) totEl.textContent = String(SLIDES.length);
+      document.getElementById('overviewToggle').textContent = `All ${SLIDES.length}`;
+      actLabel.textContent = s.time;
+      history.replaceState(null, '', `#slide=${current + 1}`);
+      stopStoryDemo();
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === SLIDES.length - 1;
+      stageEyebrow.textContent = s.act;
+      stageTitle.textContent = s.title;
+      notesText.textContent = s.notes || '';
+      notesTime.textContent = s.time;
+
+      renderSegControls(s.mode3d);
+      updateMetrics(s);
+      renderDashes();
+
+      let html = `<div class="eyebrow">${s.eyebrow}<span>${s.time}</span></div>`;
+      html += `<h1 class="doc-title">${s.title}</h1>`;
+      if (s.subtitle) html += `<p class="doc-lead">${s.subtitle}</p>`;
+      if (s.lead) html += `<p class="doc-lead">${s.lead}</p>`;
+      if (['bits', 'ram', 'pointers', 'list', 'tuple', 'dict'].includes(s.mode3d) && ANALOGIES[s.mode3d]) {
+        html += `<div class="analogy-note"><strong>Visual Model:</strong> ${ANALOGIES[s.mode3d]}</div>`;
+      }
+
+      if (s.widget === 'bits') {
+        html += `<div class="widget-box"><div class="widget-title">Interactive 8-Bit Light Switch Register</div><div class="bit-row" id="bitRow"></div><div class="bit-readout" id="bitReadout"></div></div>`;
+      }
+      if (s.widget === 'float') {
+        html += `<div class="widget-box"><div class="widget-title">IEEE 754 Float32 Bit Explorer</div>
+          <div class="preset-row">
+            ${[0.1, 0.2, 0.3, 3.14, -5.5].map((v) => `<button class="chip-btn float-preset" data-val="${v}">${v}</button>`).join('')}
+            <input id="floatInput" type="number" step="any" value="0.1" style="width:74px;padding:3px 7px;border-radius:6px;border:1px solid var(--line);font-family:var(--mono)" />
+          </div><div id="ieeeOut"></div></div>`;
+      }
+      if (s.widget === 'aliasing') {
+        html += `<div class="widget-box"><div class="widget-title">Live Reassignment Step-Through</div>
+          <div class="preset-row">
+            <button class="chip-btn alias-btn" data-step="0">1. x = 10; y = x</button>
+            <button class="chip-btn alias-btn" data-step="1">2. Inspect both</button>
+            <button class="chip-btn alias-btn" data-step="2">3. x = 20</button>
+          </div><div id="aliasOut"></div></div>`;
+      }
+      if (s.widget === 'hash') {
+        html += `<div class="widget-box"><div class="widget-title">Interactive Hash Table (8 Lockers)</div>
+          <div class="hash-input-row"><input id="hashKey" placeholder="Type key (e.g. name, age)..." /><button class="chip-btn" id="hashAdd">Insert</button><button class="chip-btn" id="hashClear">Clear</button></div>
+          <div id="hashMeta" style="font-family:var(--mono);font-size:11px;color:var(--amber);margin-bottom:6px;font-weight:700"></div>
+          <div class="bucket-grid" id="bucketGrid"></div></div>`;
+      }
+      if (s.widget === 'binConverter') {
+        html += `<div class="widget-box"><div class="widget-title">Live Decimal → 8-Bit Binary Converter (0–255)</div>
+          <div class="preset-row">
+            <input id="binNumInput" type="number" min="0" max="255" value="5" style="width:90px;padding:5px 9px;border-radius:6px;border:1px solid var(--line);font-family:var(--mono);font-weight:700" />
+            ${[5, 10, 13, 42, 65, 255].map((n) => `<button class="chip-btn bin-preset" data-n="${n}">${n}</button>`).join('')}
+          </div>
+          <div id="binOut" style="font-family:var(--mono);font-size:12.5px;padding:9px 11px;border-radius:8px;background:var(--bg);border:1px solid var(--line)"></div></div>`;
+      }
+      if (s.widget === 'decoder') {
+        html += `<div class="widget-box"><div class="widget-title">Same Bits (01000001), Different Meaning</div>
+          <div class="preset-row">
+            <button class="chip-btn dec-btn" data-d="int">Integer Decoder</button>
+            <button class="chip-btn dec-btn" data-d="char">Character Decoder (ASCII / Unicode)</button>
+            <button class="chip-btn dec-btn" data-d="bool">Boolean Decoder</button>
+          </div>
+          <div id="decOut" style="font-family:var(--mono);font-size:13.5px;padding:10px;border-radius:8px;background:var(--bg);border:1px solid var(--line)">Raw byte <b>01000001</b> → Integer: <b>65</b></div></div>`;
+      }
+      if (s.widget === 'listDemo') {
+        html += `<div class="widget-box"><div class="widget-title">Interactive List: fruits</div>
+          <div class="preset-row">
+            <button class="chip-btn" id="fruitAppend">fruits.append("Orange")</button>
+            <button class="chip-btn" id="fruitPop">fruits.pop()</button>
+            <button class="chip-btn" id="fruitReset">Reset</button>
+          </div>
+          <div id="fruitOut" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div></div>`;
+      }
+      if (s.widget === 'tupleDemo') {
+        html += `<div class="widget-box"><div class="widget-title">Interactive Tuple: coordinates = (10, 20)</div>
+          <div class="preset-row">
+            <button class="chip-btn" id="tupLockTest">Try coordinates[0] = 50</button>
+          </div>
+          <div id="tupOut" style="font-family:var(--mono);font-size:12.5px;padding:9px 11px;border-radius:8px;background:var(--bg);border:1px solid var(--line)">[0] <b>10</b> &nbsp;|&nbsp; [1] <b>20</b> &nbsp;Locked (Immutable)</div></div>`;
+      }
+      if (s.widget === 'quiz') {
+        html += s.quiz.map((q, qi) => `
+          <div class="quiz-item"><div class="quiz-q">${q.q}</div>
+            <div class="quiz-opts">${q.options.map((o, oi) => `<button class="quiz-opt" data-qi="${qi}" data-oi="${oi}">${o}</button>`).join('')}</div>
+            <div class="quiz-exp" id="qexp-${qi}"></div></div>`).join('');
+      }
+
+      if (s.cards) {
+        html += `<div class="num-list">${s.cards.map((c, i) => `
+          <div class="num-item">
+            <div class="num-idx">${String(i + 1).padStart(2, '0')}</div>
+            <div><h3>${c.title}</h3><p>${c.text}</p>
+            <button class="show-3d-link" data-jump-mode="${s.mode3d}">Show in 3D →</button></div>
+          </div>`).join('')}</div>`;
+      }
+
+      if (s.bullets) html += `<ul class="clean">${s.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>`;
+
+      if (s.columns) {
+        html += `<div class="num-list">${s.columns.map((col, i) => `
+          <div class="num-item">
+            <div class="num-idx">${String(i + 1).padStart(2, '0')}</div>
+            <div><h3>${col.title}</h3>
+              ${col.bullets ? `<ul class="clean">${col.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>` : ''}
+              ${col.code ? codeBlockHtml(col.code) : ''}
+              ${col.text ? `<p>${col.text}</p>` : ''}
+            </div>
+          </div>`).join('')}</div>`;
+      }
+
+      if (s.table) {
+        html += `<table class="data-table"><thead><tr>${s.table.headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+          <tbody>${s.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      }
+
+      if (s.code) html += codeBlockHtml(s.code);
+      if (s.codeBlock) html += codeBlockHtml(s.codeBlock);
+      if (s.output) html += `<div class="out-label">Output</div><pre class="output"><code>${escapeHtml(s.output)}</code></pre>`;
+      if (s.callout) html += `<div class="callout">${s.callout}</div>`;
+      if (s.deepDive) html += `<div class="detail-block"><h4>Explanation / Answer</h4><p>${s.deepDive}</p></div>`;
+      if (s.pitfall) html += `<div class="detail-block pitfall"><h4>Common Pitfall</h4><p>${s.pitfall}</p></div>`;
+      if (s.tryIt) html += `<div class="detail-block tryit"><h4>Try It Yourself</h4><p>${s.tryIt}</p></div>`;
+      if ([3, 4, 5, 9, 12, 20, 21, 26].includes(s.id)) {
+        html += `<div style="margin-top:14px"><button class="outline-btn open-sim-btn">Try Variable Allocation in Memory Lab (M) →</button></div>`;
+      }
+      if (s.layout === 'hero') {
+        html += `<div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="outline-btn" id="heroStart">Start 90-Min Session →</button>
+          <button class="outline-btn" id="heroLab">Open Memory Lab (M)</button>
+        </div>`;
+      }
+
+      leftPane.innerHTML = html;
+      leftPane.scrollTop = 0;
+      wireSlideEvents(s);
+
+      // Online GSAP animations (graceful no-op if offline)
+      if (window.gsap) {
+        gsap.fromTo(
+          leftPane.children,
+          { opacity: 0, y: 18 },
+          { opacity: 1, y: 0, duration: 0.45, stagger: 0.055, ease: 'power2.out', clearProps: 'transform' }
+        );
+        gsap.fromTo(
+          metricsStrip.children,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.35, stagger: 0.06, ease: 'power2.out', clearProps: 'transform' }
+        );
+      }
+    }
+
+    function updateBitsUI() {
+      const bitRow = document.getElementById('bitRow');
+      const readout = document.getElementById('bitReadout');
+      if (!bitRow || !readout) return;
+      bitRow.innerHTML = bitState.map((b, i) => `
+        <button class="bit-btn ${b ? 'on' : ''}" data-bi="${i}"><span class="bv">${b}</span><span class="bw">${1 << (7 - i)}</span></button>`).join('');
+      const u = bitState.reduce((acc, b, i) => acc + (b << (7 - i)), 0);
+      const sgn = u >= 128 ? u - 256 : u;
+      readout.innerHTML = `
+        <div class="read-pill"><span>Unsigned</span><b>${u}</b></div>
+        <div class="read-pill"><span>Signed</span><b>${sgn}</b></div>
+        <div class="read-pill"><span>Hex</span><b>0x${u.toString(16).toUpperCase().padStart(2, '0')}</b></div>
+        <div class="read-pill"><span>ASCII</span><b>${u >= 32 && u <= 126 ? `'${String.fromCharCode(u)}'` : 'ctrl'}</b></div>`;
+      bitRow.querySelectorAll('.bit-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const bi = Number(btn.dataset.bi);
+          bitState[bi] = bitState[bi] ? 0 : 1;
+          if (scene3d) scene3d.setBits(bitState);
+          updateBitsUI();
+          updateMetrics(SLIDES[current]);
+        };
+      });
+    }
+
+    function updateFloatUI(val) {
+      const out = document.getElementById('ieeeOut');
+      if (!out) return;
+      const f = float32Bits(Number(val));
+      out.innerHTML = `<div style="font-size:11.5px;color:var(--muted)">Float32 value: <code>${f.exact.toPrecision(9)}</code></div>
+        <div class="ieee-bars">
+          <div class="ieee-seg sign"><b>S:</b> ${f.sign}</div>
+          <div class="ieee-seg exp"><b>Exp:</b> ${f.exp}</div>
+          <div class="ieee-seg man"><b>Man:</b> ${f.man}</div>
+        </div>`;
+    }
+
+    function updateAliasUI() {
+      const out = document.getElementById('aliasOut');
+      if (!out) return;
+      if (aliasStep === 0 || aliasStep === 1) {
+        out.innerHTML = `<div class="alias-visual"><div class="alias-box">x → 0x104A (10)</div><div class="alias-box">y → 0x104A (10)</div><div class="alias-box"><b>Both share 10!</b></div></div>`;
+      } else {
+        out.innerHTML = `<div class="alias-visual"><div class="alias-box" style="background:#ecfdf5;border-color:#059669">x → 0x209C <b>(20)</b></div><div class="alias-box">y → 0x104A <b>(10)</b></div></div>`;
+      }
+    }
+
+    function updateHashUI(lastIdx = -1, meta = 'Insert keys like "name", "age", "city"') {
+      const grid = document.getElementById('bucketGrid');
+      const m = document.getElementById('hashMeta');
+      if (!grid || !m) return;
+      m.textContent = meta;
+      grid.innerHTML = hashBuckets.map((items, i) => `
+        <div class="bucket ${items.length ? 'filled' : ''} ${i === lastIdx ? 'hit' : ''}">
+          <div class="bidx">#${i}</div><div>${items.length ? items.join(', ') : '—'}</div>
+        </div>`).join('');
+    }
+
+    function wireSlideEvents(s) {
+      document.getElementById('heroStart')?.addEventListener('click', () => renderSlide(1));
+      document.getElementById('heroLab')?.addEventListener('click', () => memSim.toggle(true));
+      leftPane.querySelectorAll('.open-sim-btn').forEach((b) => (b.onclick = () => memSim.toggle(true)));
+      leftPane.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.onclick = async () => {
+          await navigator.clipboard.writeText(decodeURIComponent(btn.dataset.copy));
+          btn.textContent = 'Copied';
+          setTimeout(() => (btn.textContent = 'Copy'), 1200);
+        };
+      });
+      leftPane.querySelectorAll('.show-3d-link').forEach((b) => {
+        b.onclick = () => { if (scene3d) scene3d.setMode(b.dataset.jumpMode); };
+      });
+      if (s.widget === 'bits') updateBitsUI();
+      if (s.widget === 'float') {
+        const fi = document.getElementById('floatInput');
+        updateFloatUI(fi.value);
+        fi.oninput = () => updateFloatUI(fi.value);
+        leftPane.querySelectorAll('.float-preset').forEach((b) => (b.onclick = () => { fi.value = b.dataset.val; updateFloatUI(b.dataset.val); }));
+      }
+      if (s.widget === 'aliasing') {
+        updateAliasUI();
+        if (scene3d) scene3d.setAliasState(aliasStep);
+        leftPane.querySelectorAll('.alias-btn').forEach((b) => (b.onclick = () => {
+          aliasStep = Number(b.dataset.step);
+          updateAliasUI();
+          if (scene3d) scene3d.setAliasState(aliasStep);
+        }));
+      }
+      if (s.widget === 'binConverter') {
+        const inp = document.getElementById('binNumInput');
+        const out = document.getElementById('binOut');
+        const upd = () => {
+          const v = Math.max(0, Math.min(255, Math.floor(Number(inp.value) || 0)));
+          inp.value = v;
+          const b = v.toString(2).padStart(8, '0');
+          const parts = [128, 64, 32, 16, 8, 4, 2, 1].filter((w, i) => b[i] === '1');
+          out.innerHTML = `<b>${v}₁₀</b> = <b>${b}₂</b> = <b>0x${v.toString(16).toUpperCase().padStart(2, '0')}</b><br/><span style="color:var(--muted)">ON place values: ${parts.length ? parts.join(' + ') : 'none (0)'} = ${v}</span>`;
+        };
+        upd();
+        inp.oninput = upd;
+        leftPane.querySelectorAll('.bin-preset').forEach((btn) => { btn.onclick = () => { inp.value = btn.dataset.n; upd(); }; });
+      }
+      if (s.widget === 'decoder') {
+        const out = document.getElementById('decOut');
+        leftPane.querySelectorAll('.dec-btn').forEach((b) => {
+          b.onclick = () => {
+            if (b.dataset.d === 'int') out.innerHTML = 'Raw byte <b>01000001</b> → Integer: <b>65</b> (64 + 1)';
+            else if (b.dataset.d === 'char') out.innerHTML = "Raw byte <b>01000001</b> → Character: <b>'A'</b> (Unicode U+0041)";
+            else out.innerHTML = 'Raw byte <b>01000001</b> → Boolean: <b>True</b> (non-zero!)';
+          };
+        });
+      }
+      if (s.widget === 'listDemo') {
+        const renderFruits = () => {
+          const out = document.getElementById('fruitOut');
+          if (!out) return;
+          out.innerHTML = fruitsDemo.map((f, i) => `<div class="alias-box" style="border-color:var(--accent)"><b>[${i}]</b> ${f}</div>`).join('');
+          if (scene3d) scene3d.setFruitCount(fruitsDemo.length);
+        };
+        renderFruits();
+        document.getElementById('fruitAppend').onclick = () => {
+          if (fruitsDemo.length < 6) {
+            fruitsDemo.push('"Orange"');
+            renderFruits();
+            if (window.confetti) confetti({ particleCount: 28, spread: 50, origin: { x: 0.25, y: 0.55 } });
+          }
+        };
+        document.getElementById('fruitPop').onclick = () => { if (fruitsDemo.length > 0) fruitsDemo.pop(); renderFruits(); };
+        document.getElementById('fruitReset').onclick = () => { fruitsDemo = ['"Apple"', '"Mango"', '"Banana"']; renderFruits(); };
+      }
+      if (s.widget === 'tupleDemo') {
+        document.getElementById('tupLockTest').onclick = () => {
+          const out = document.getElementById('tupOut');
+          out.style.background = '#fee2e2'; out.style.borderColor = '#dc2626'; out.style.color = '#991b1b';
+          out.innerHTML = "<b>TypeError:</b> 'tuple' object does not support item assignment!";
+          if (scene3d) scene3d.shakeLock();
+        };
+      }
+      if (s.widget === 'quiz') {
+        leftPane.querySelectorAll('.quiz-opt').forEach((btn) => {
+          btn.onclick = () => {
+            const qi = Number(btn.dataset.qi), oi = Number(btn.dataset.oi), q = s.quiz[qi];
+            btn.parentElement.querySelectorAll('.quiz-opt').forEach((o, i) => {
+              o.classList.remove('correct', 'wrong');
+              if (i === q.answer) o.classList.add('correct');
+              else if (i === oi) o.classList.add('wrong');
+            });
+            if (oi === q.answer && window.confetti) {
+              confetti({ particleCount: 45, spread: 60, origin: { x: 0.25, y: 0.5 } });
+            }
+            document.getElementById(`qexp-${qi}`).textContent = q.explain;
+          };
+        });
+      }
+      if (s.widget === 'hash') {
+        updateHashUI();
+        const addKey = () => {
+          const inp = document.getElementById('hashKey');
+          const key = inp.value.trim();
+          if (!key) return;
+          const h = simpleHash(key), idx = h % 8;
+          if (!hashBuckets[idx].includes(key)) hashBuckets[idx].push(key);
+          inp.value = '';
+          updateHashUI(idx, `hash("${key}") % 8 = Locker #${idx}`);
+          if (scene3d) scene3d.pointLocker(idx);
+        };
+        document.getElementById('hashAdd').onclick = addKey;
+        document.getElementById('hashKey').onkeydown = (e) => { if (e.key === 'Enter') addKey(); };
+        document.getElementById('hashClear').onclick = () => { hashBuckets.forEach((b) => (b.length = 0)); updateHashUI(-1, 'Cleared all lockers.'); };
+      }
+    }
+
+    function toggleOverview(open) {
+      overview.classList.toggle('open', open);
+      if (scene3d) scene3d.setPaused(open || memSim.isOpen());
+      if (open) {
+        overviewGrid.innerHTML = SLIDES.map((s, i) => `
+          <div class="ov-card ${i === current ? 'current' : ''}" data-i="${i}">
+            <div class="num">${String(i + 1).padStart(2, '0')} · ${s.act}</div>
+            <div class="ttl">${s.title}</div>
+            <div class="tm">${s.time}</div>
+          </div>`).join('');
+        overviewGrid.querySelectorAll('.ov-card').forEach((c) => {
+          c.onclick = () => { renderSlide(Number(c.dataset.i)); toggleOverview(false); };
+        });
+      }
+    }
+
+    // 90-min timer (click pill to toggle start/pause)
+    let elapsedSec = 0, timerId = null;
+    const timerBtn = document.getElementById('timerBtn');
+    const updateTimer = () => {
+      const m = Math.floor(elapsedSec / 60), s = elapsedSec % 60;
+      timerBtn.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')} / 90:00`;
+      const target = SLIDES[current].targetMin * 60;
+      timerBtn.classList.toggle('over', elapsedSec > 90 * 60);
+      timerBtn.classList.toggle('behind', elapsedSec <= 90 * 60 && elapsedSec > target + 120);
+    };
+    timerBtn.onclick = () => {
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      else { timerId = setInterval(() => { elapsedSec++; updateTimer(); }, 1000); }
+    };
+
+    prevBtn.onclick = () => renderSlide(current - 1);
+    nextBtn.onclick = () => renderSlide(current + 1);
+    document.getElementById('exploreNext').onclick = () => renderSlide(current + 1);
+    document.getElementById('notesToggle').onclick = () => notesDrawer.classList.toggle('open');
+    document.getElementById('overviewToggle').onclick = () => toggleOverview(true);
+    document.getElementById('btnOverview').onclick = () => toggleOverview(true);
+    document.getElementById('closeOverview').onclick = () => toggleOverview(false);
+    document.getElementById('openSimTop').onclick = () => memSim.toggle(true);
+    document.getElementById('btnSim').onclick = () => memSim.toggle(true);
+    document.getElementById('zoomInBtn').onclick = () => { if (scene3d) scene3d.zoomBy(-1.1); };
+    document.getElementById('zoomOutBtn').onclick = () => { if (scene3d) scene3d.zoomBy(1.1); };
+    document.getElementById('resetViewBtn').onclick = () => { if (scene3d) scene3d.setMode(SLIDES[current].mode3d); };
+    document.getElementById('fullscreenBtn').onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); renderSlide(current + 1); }
+      else if (e.key === 'ArrowLeft') renderSlide(current - 1);
+      else if (e.key.toLowerCase() === 'n') notesDrawer.classList.toggle('open');
+      else if (e.key.toLowerCase() === 'm') memSim.toggle();
+      else if (e.key.toLowerCase() === 'o') toggleOverview(!overview.classList.contains('open'));
+      else if (e.key === 'Escape') { toggleOverview(false); notesDrawer.classList.remove('open'); memSim.close(); }
+      else if (e.key.toLowerCase() === 'f') {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+
+    // Interactive "Play animation" button (topic-specific live demos + 3D orbit tour!)
+    let storyTimer = null;
+    const playAnimBtn = document.getElementById('playAnimBtn');
+    function stopStoryDemo() {
+      if (storyTimer) { clearInterval(storyTimer); storyTimer = null; }
+      if (scene3d) scene3d.setAutoTour(false);
+      if (playAnimBtn) playAnimBtn.textContent = '▷ Play animation';
+    }
+    playAnimBtn.onclick = () => {
+      if (storyTimer || scene3d?.autoTour) return stopStoryDemo();
+      playAnimBtn.textContent = '⏸ Stop';
+      const s = SLIDES[current];
+      if (s.mode3d === 'bits') {
+        const patterns = [[0,0,0,0,0,0,0,0], [0,0,0,0,0,1,0,1], [0,1,0,0,0,0,0,1], [1,1,1,1,1,1,1,1]];
+        let pi = 0;
+        storyTimer = setInterval(() => {
+          const p = patterns[pi++ % patterns.length];
+          p.forEach((v, i) => (bitState[i] = v));
+          scene3d?.setBits(bitState); updateBitsUI(); updateMetrics(s);
+        }, 1200);
+      } else if (s.mode3d === 'pointers') {
+        let st = 0;
+        storyTimer = setInterval(() => {
+          aliasStep = (st++ % 3); updateAliasUI(); scene3d?.setAliasState(aliasStep);
+        }, 1300);
+      } else if (s.mode3d === 'list') {
+        storyTimer = setInterval(() => {
+          if (fruitsDemo.length < 6) fruitsDemo.push('"Orange"'); else fruitsDemo = ['"Apple"', '"Mango"', '"Banana"'];
+          const out = document.getElementById('fruitOut');
+          if (out) out.innerHTML = fruitsDemo.map((f, i) => `<div class="alias-box" style="border-color:var(--accent)"><b>[${i}]</b> ${f}</div>`).join('');
+          scene3d?.setFruitCount(fruitsDemo.length);
+        }, 1300);
+      } else if (s.mode3d === 'tuple') {
+        document.getElementById('tupLockTest')?.click();
+        storyTimer = setInterval(() => scene3d?.shakeLock(), 1800);
+      } else if (s.mode3d === 'dict') {
+        const slots = [1, 3, 6]; let si = 0;
+        storyTimer = setInterval(() => scene3d?.pointLocker(slots[si++ % slots.length]), 1200);
+      } else {
+        scene3d?.setAutoTour(true);
+      }
+    };
+
+    const hashSlide = Number((location.hash.match(/slide=(\d+)/) || [])[1]);
+    renderSlide(hashSlide >= 1 && hashSlide <= SLIDES.length ? hashSlide - 1 : 0);
+  </script>
+</body>
+</html>
